@@ -1,0 +1,639 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -------------------------------------------------------------
+// CORE USERS & ROLES
+// -------------------------------------------------------------
+model User {
+  id              String    @id @default(uuid())
+  role            String    @default("STUDENT") // STUDENT | TUTOR | COMPANY | INVESTOR | ADMIN
+  name            String
+  email           String    @unique
+  phone           String    @unique
+  passwordHash    String
+  avatarUrl       String?
+  city            String?
+  state           String?
+  isVerified      Boolean   @default(false)
+  activeDeviceId  String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // 1-to-1 Profile extensions
+  studentProfile  StudentProfile?
+  tutorProfile    TutorProfile?
+  companyProfile  CompanyProfile?
+  investorProfile InvestorProfile?
+
+  // Relations
+  enrollments          Enrollment[]
+  coursesTaught        Course[]
+  liveSessionsTaught   LiveSession[]
+  watchProgresses      WatchProgress[]
+  roomMemberships      RoomMembership[]
+  topicPosts           TopicPost[]
+  topicComments        TopicComment[]
+  postUpvotes          PostUpvote[]
+  startupIdeasCreated  StartupIdea[]          @relation("FounderIdeas")
+  mentoredIdeas        StartupIdea[]          @relation("MentorEndorsedIdeas")
+  teamApplications     TeamApplication[]
+  ideaMemberships      IdeaMember[]
+  teamMessagesSent     StartupTeamMessage[]
+  jobApplications      JobApplication[]
+  pitchRequestsSent    PitchRequest[]
+  digitalNdasSigned    DigitalNDA[]
+  dealRoomMessagesSent DealRoomMessage[]
+  assessmentAttempts   AssessmentAttempt[]
+  liveAttendances      LiveAttendance[]
+  pollResponses        PollResponse[]
+  liveQuestions        LiveQuestion[]
+  raiseHandQueues      RaiseHandQueue[]
+  transactions         Transaction[]
+  notifications        Notification[]
+  referralsGiven       CampusReferral[]       @relation("Referrer")
+  referralsReceived    CampusReferral[]       @relation("Referee")
+}
+
+// -------------------------------------------------------------
+// 1. STUDENT PROFILE
+// -------------------------------------------------------------
+model StudentProfile {
+  id                    String    @id @default(uuid())
+  userId                String    @unique
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  college               String
+  university            String
+  branch                String    // CSE, ECE, Mechanical, etc.
+  year                  Int       // 1 - 4
+  semester              Int       // 1 - 8
+  subjectsJson          String    @default("[]") // Dynamically populated subject tags
+  intentsJson           String    @default("[]") // Crack Exams, Land Placements, Build Startup, GATE
+  cgpa                  Float     @default(8.5)
+  activeBacklogs        Int       @default(0)
+  githubUrl             String?
+  linkedinUrl           String?
+  portfolioUrl          String?
+  resumeUrl             String?
+  studentIdCardUrl      String?
+  isCollegeIdVerified   Boolean   @default(false)
+  helperKarma           Int       @default(100)
+  consistencyStreakDays Int       @default(1)
+  referralCode          String?   @unique
+  referredByCode        String?
+  codingPercentile      Float     @default(88.0)
+  quantPercentile       Float     @default(85.0)
+  corePercentile        Float     @default(90.0)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+// -------------------------------------------------------------
+// 2. TUTOR / ACADEMIC ADMIN PROFILE
+// -------------------------------------------------------------
+model TutorProfile {
+  id                 String    @id @default(uuid())
+  userId             String    @unique
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline           String
+  bio                String?
+  university         String
+  degreesJson        String    @default("[]")
+  subjectsTaughtJson String    @default("[]")
+  experienceYears    Int       @default(5)
+  rating             Float     @default(4.9)
+  reviewCount        Int       @default(42)
+  isVerified         Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+// -------------------------------------------------------------
+// 3. COMPANY / RECRUITER PROFILE
+// -------------------------------------------------------------
+model CompanyProfile {
+  id           String           @id @default(uuid())
+  userId       String           @unique
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName  String
+  cinGstin     String?
+  websiteUrl   String?
+  logoUrl      String?
+  description  String?
+  industry     String           @default("Technology & Engineering")
+  headquarters String           @default("Bengaluru, India")
+  isApproved   Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  drives       InterviewDrive[]
+  microGrants  MicroGrant[]
+}
+
+// -------------------------------------------------------------
+// 4. INVESTOR / INCUBATOR PROFILE
+// -------------------------------------------------------------
+model InvestorProfile {
+  id                     String    @id @default(uuid())
+  userId                 String    @unique
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fundName               String
+  organizationType       String    @default("ANGEL_NETWORK") // ANGEL_NETWORK | MICRO_VC | INCUBATOR
+  linkedInUrl            String?
+  websiteUrl             String?
+  investmentStagesJson   String    @default("[\"IDEA\", \"WORKING_MVP\"]")
+  ticketSizeMin          Float     @default(500000)   // ₹5 Lakhs
+  ticketSizeMax          Float     @default(5000000)  // ₹50 Lakhs
+  portfolioSectorsJson   String    @default("[\"AI_SAAS\", \"FINTECH\", \"EDTECH\"]")
+  isApproved             Boolean   @default(false)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+}
+
+// -------------------------------------------------------------
+// 5. COURSES, MODULES & LECTURES (LIVE + VOD)
+// -------------------------------------------------------------
+model Course {
+  id           String         @id @default(uuid())
+  tutorId      String
+  tutor        User           @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  title        String
+  description  String
+  university   String
+  branch       String
+  semester     Int
+  subject      String
+  price        Float          @default(0.0) // 0 = Free for semester peers
+  thumbnailUrl String?
+  isPublished  Boolean        @default(true)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  modules      CourseModule[]
+  enrollments  Enrollment[]
+  liveSessions LiveSession[]
+  transactions Transaction[]
+}
+
+model CourseModule {
+  id          String    @id @default(uuid())
+  courseId    String
+  course      Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  orderIndex  Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  lectures    Lecture[]
+}
+
+model Lecture {
+  id               String          @id @default(uuid())
+  moduleId         String
+  module           CourseModule    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title            String
+  description      String?
+  videoUrl         String          // Cloudflare Stream / HLS / MP4
+  durationMinutes  Int             @default(45)
+  orderIndex       Int             @default(0)
+  isFreePreview    Boolean         @default(false)
+  isLiveRecording  Boolean         @default(false)
+  timestampsJson   String          @default("[]") // Clickable topic timestamps: [{seconds: 120, title: "Introduction"}]
+  attachmentsJson  String          @default("[]") // Downloadable PDFs, formula sheets, PYQs
+  practiceQuizJson String          @default("[]") // Post-lecture practice MCQs
+  createdAt        DateTime        @default(now())
+
+  watchProgresses  WatchProgress[]
+}
+
+model Enrollment {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId   String
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  enrolledAt DateTime @default(now())
+
+  @@unique([userId, courseId])
+}
+
+model WatchProgress {
+  id                   String   @id @default(uuid())
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lectureId            String
+  lecture              Lecture  @relation(fields: [lectureId], references: [id], onDelete: Cascade)
+  watchedSeconds       Int      @default(0)
+  totalSeconds         Int      @default(0)
+  completionPercentage Int      @default(0)
+  isCompleted          Boolean  @default(false)
+  lastPositionSec      Int      @default(0)
+  updatedAt            DateTime @updatedAt
+
+  @@unique([userId, lectureId])
+}
+
+// -------------------------------------------------------------
+// 6. LIVE CLASSROOM SESSIONS & REAL-TIME INTERACTION
+// -------------------------------------------------------------
+model LiveSession {
+  id                 String           @id @default(uuid())
+  courseId           String
+  course             Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  tutorId            String
+  tutor              User             @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  title              String
+  status             String           @default("SCHEDULED") // SCHEDULED | LIVE | ENDED
+  scheduledStartTime DateTime
+  startedAt          DateTime?
+  endedAt            DateTime?
+  roomToken          String           @unique
+  whiteboardState    String?          // Serialized canvas / multi-page JSON
+  recordingVodUrl    String?
+  createdAt          DateTime         @default(now())
+
+  attendances        LiveAttendance[]
+  polls              Poll[]
+  questions          LiveQuestion[]
+  raiseHands         RaiseHandQueue[]
+}
+
+model LiveAttendance {
+  id              String      @id @default(uuid())
+  liveSessionId   String
+  liveSession     LiveSession @relation(fields: [liveSessionId], references: [id], onDelete: Cascade)
+  studentId       String
+  student         User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  joinedAt        DateTime    @default(now())
+  leftAt          DateTime?
+  minutesAttended Int         @default(1)
+
+  @@unique([liveSessionId, studentId])
+}
+
+model Poll {
+  id                 String         @id @default(uuid())
+  liveSessionId      String
+  liveSession        LiveSession    @relation(fields: [liveSessionId], references: [id], onDelete: Cascade)
+  question           String
+  optionsJson        String         // JSON array of options: ["Option A", "Option B", ...]
+  correctOptionIndex Int?
+  durationSeconds    Int            @default(30)
+  isActive           Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+
+  responses          PollResponse[]
+}
+
+model PollResponse {
+  id             String      @id @default(uuid())
+  pollId         String
+  poll           Poll        @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  selectedOption Int
+  isCorrect      Boolean?
+  answeredAt     DateTime    @default(now())
+
+  @@unique([pollId, studentId])
+}
+
+model LiveQuestion {
+  id            String      @id @default(uuid())
+  liveSessionId String
+  liveSession   LiveSession @relation(fields: [liveSessionId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  questionText  String
+  upvotes       Int         @default(0)
+  isAnswered    Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+}
+
+model RaiseHandQueue {
+  id            String      @id @default(uuid())
+  liveSessionId String
+  liveSession   LiveSession @relation(fields: [liveSessionId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status        String      @default("PENDING") // PENDING | APPROVED | REJECTED
+  requestedAt   DateTime    @default(now())
+
+  @@unique([liveSessionId, studentId])
+}
+
+// -------------------------------------------------------------
+// 7. PEER COHORT ROOMS & TOPIC SHARING FEED
+// -------------------------------------------------------------
+model CohortRoom {
+  id          String           @id @default(uuid())
+  name        String
+  branch      String
+  semester    Int
+  subject     String           @default("General Peer Lounge")
+  description String?
+  createdAt   DateTime         @default(now())
+
+  members     RoomMembership[]
+  posts       TopicPost[]
+
+  @@unique([branch, semester, subject])
+}
+
+model RoomMembership {
+  id       String     @id @default(uuid())
+  userId   String
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roomId   String
+  room     CohortRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  joinedAt DateTime   @default(now())
+
+  @@unique([userId, roomId])
+}
+
+model TopicPost {
+  id              String         @id @default(uuid())
+  roomId          String
+  room            CohortRoom     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  authorId        String
+  author          User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  category        String         // NOTES | EXAM_IMP | LAB_CODE | QUICK_DOUBT
+  title           String
+  content         String
+  codeSnippet     String?
+  codeLanguage    String?        @default("typescript")
+  attachmentsJson String         @default("[]")
+  upvotes         Int            @default(0)
+  createdAt       DateTime       @default(now())
+
+  comments        TopicComment[]
+  upvotesList     PostUpvote[]
+}
+
+model TopicComment {
+  id        String    @id @default(uuid())
+  postId    String
+  post      TopicPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime  @default(now())
+}
+
+model PostUpvote {
+  id     String    @id @default(uuid())
+  userId String
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId String
+  post   TopicPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+}
+
+// -------------------------------------------------------------
+// 8. STARTUP IDEA & CO-FOUNDER LAUNCHPAD
+// -------------------------------------------------------------
+model StartupIdea {
+  id                String               @id @default(uuid())
+  founderId         String
+  founder           User                 @relation("FounderIdeas", fields: [founderId], references: [id], onDelete: Cascade)
+  title             String
+  oneLineHook       String
+  problem           String
+  solution          String
+  domain            String               // FINTECH | AI_SAAS | HEALTHTECH | EV_HARDWARE | AGRITECH | EDTECH
+  stage             String               // IDEA | WIREFRAME | WORKING_MVP | EARLY_USERS
+  openRolesJson     String               @default("[]") // ["React Native Dev", "UI/UX Designer"]
+  demoUrl           String?
+  pitchDeckUrl      String?
+  githubUrl         String?
+  originalityHash   String?              // Cryptographic SHA-256 fingerprint of problem + solution
+  isMentorEndorsed  Boolean              @default(false)
+  endorsedByTutorId String?
+  endorsedByTutor   User?                @relation("MentorEndorsedIdeas", fields: [endorsedByTutorId], references: [id])
+  mentorNotes       String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  applications      TeamApplication[]
+  members           IdeaMember[]
+  teamMessages      StartupTeamMessage[]
+  pitchRequests     PitchRequest[]
+  ndasSigned        DigitalNDA[]
+  dealRoomMessages  DealRoomMessage[]
+}
+
+model TeamApplication {
+  id           String      @id @default(uuid())
+  ideaId       String
+  idea         StartupIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  applicantId  String
+  applicant    User        @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  appliedRole  String
+  pitchNote    String
+  portfolioUrl String?
+  status       String      @default("PENDING") // PENDING | ACCEPTED | REJECTED
+  appliedAt    DateTime    @default(now())
+
+  @@unique([ideaId, applicantId])
+}
+
+model IdeaMember {
+  id        String      @id @default(uuid())
+  ideaId    String
+  idea      StartupIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleTitle String
+  joinedAt  DateTime    @default(now())
+
+  @@unique([ideaId, userId])
+}
+
+model StartupTeamMessage {
+  id              String      @id @default(uuid())
+  ideaId          String
+  idea            StartupIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  senderId        String
+  sender          User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  message         String
+  attachmentsJson String      @default("[]")
+  createdAt       DateTime    @default(now())
+}
+
+// -------------------------------------------------------------
+// 9. COMPANY INTERVIEW & PLACEMENT DRIVES (ATS PIPELINE)
+// -------------------------------------------------------------
+model InterviewDrive {
+  id                   String           @id @default(uuid())
+  companyId            String
+  company              CompanyProfile   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  roleTitle            String
+  jobType              String           @default("FULL_TIME") // INTERNSHIP | FULL_TIME | WALK_IN
+  ctcOrStipend         String
+  interviewMode        String           @default("ONLINE") // ONLINE | ON_CAMPUS | OFF_CAMPUS
+  location             String           @default("Bengaluru / Remote")
+  roundsJson           String           @default("[]") // Aptitude, Coding, Tech, HR
+  eligibilityRulesJson String           @default("{}") // allowedBranches, minCgpa, maxBacklogs, gradYears
+  description          String
+  deadline             DateTime
+  isActive             Boolean          @default(true)
+  createdAt            DateTime         @default(now())
+
+  applications         JobApplication[]
+}
+
+model JobApplication {
+  id                  String         @id @default(uuid())
+  driveId             String
+  drive               InterviewDrive @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  studentId           String
+  student             User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status              String         @default("APPLIED") // APPLIED | SHORTLISTED | INTERVIEW_SCHEDULED | SELECTED | REJECTED
+  studentSnapshotJson String         // Verified credentials snapshot: CGPA, Karma, test scores, GitHub
+  recruiterNotes      String?
+  interviewSlot       DateTime?
+  appliedAt           DateTime       @default(now())
+
+  @@unique([driveId, studentId])
+}
+
+// -------------------------------------------------------------
+// 10. INVESTOR VENTURE DESK, DIGITAL NDA & PRIVATE DEAL ROOM
+// -------------------------------------------------------------
+model PitchRequest {
+  id          String      @id @default(uuid())
+  investorId  String
+  investor    User        @relation(fields: [investorId], references: [id], onDelete: Cascade)
+  ideaId      String
+  idea        StartupIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  status      String      @default("PENDING") // PENDING | APPROVED | DECLINED
+  message     String?
+  requestedAt DateTime    @default(now())
+  reviewedAt  DateTime?
+
+  @@unique([investorId, ideaId])
+}
+
+model DigitalNDA {
+  id         String      @id @default(uuid())
+  investorId String
+  investor   User        @relation(fields: [investorId], references: [id], onDelete: Cascade)
+  ideaId     String
+  idea       StartupIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  ipAddress  String
+  signedAt   DateTime    @default(now())
+  termsHash  String      @default("TERMS_ACCEPTED_CONFIDENTIALITY_V1")
+
+  @@unique([investorId, ideaId])
+}
+
+model DealRoomMessage {
+  id            String      @id @default(uuid())
+  ideaId        String
+  idea          StartupIdea @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+  senderId      String
+  sender        User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  message       String
+  attachmentUrl String?
+  createdAt     DateTime    @default(now())
+}
+
+model MicroGrant {
+  id          String         @id @default(uuid())
+  sponsorId   String
+  sponsor     CompanyProfile @relation(fields: [sponsorId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  prizeAmount Float          @default(50000)
+  domain      String         // AI/ML, Web3, Hardware, Open Source
+  deadline    DateTime
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+}
+
+// -------------------------------------------------------------
+// 11. ASSESSMENTS & CODING SANDBOX ENGINE
+// -------------------------------------------------------------
+model AssessmentTest {
+  id              String              @id @default(uuid())
+  title           String
+  description     String
+  category        String              // ENGINEERING_CORE | QUANT_APTITUDE | CODING_SANDBOX
+  branch          String?
+  durationMinutes Int                 @default(30)
+  totalMarks      Float               @default(100)
+  passingMarks    Float               @default(60)
+  questionsJson   String              @default("[]") // MCQ questions array
+  testCasesJson   String              @default("[]") // Coding test cases array [{input, expectedOutput}]
+  isPublished     Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+
+  attempts        AssessmentAttempt[]
+}
+
+model AssessmentAttempt {
+  id             String         @id @default(uuid())
+  testId         String
+  test           AssessmentTest @relation(fields: [testId], references: [id], onDelete: Cascade)
+  studentId      String
+  student        User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  score          Float
+  percentile     Float          @default(85.0)
+  passed         Boolean
+  answersJson    String?
+  codeSubmission String?
+  attemptedAt    DateTime       @default(now())
+}
+
+// -------------------------------------------------------------
+// 12. TRANSACTIONS & CASHFREE / RAZORPAY BILLING
+// -------------------------------------------------------------
+model Transaction {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId         String?
+  course           Course?  @relation(fields: [courseId], references: [id])
+  amount           Float
+  currency         String   @default("INR")
+  gatewayOrderId   String   @unique
+  gatewayPaymentId String?
+  status           String   @default("PENDING") // PENDING | SUCCESS | FAILED
+  paymentMethod    String   @default("UPI")
+  createdAt        DateTime @default(now())
+}
+
+// -------------------------------------------------------------
+// 13. CAMPUS REFERRALS & GAMIFIED KARMA
+// -------------------------------------------------------------
+model CampusReferral {
+  id           String   @id @default(uuid())
+  referrerId   String
+  referrer     User     @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  refereeId    String
+  referee      User     @relation("Referee", fields: [refereeId], references: [id], onDelete: Cascade)
+  referralCode String
+  karmaAwarded Int      @default(50)
+  status       String   @default("COMPLETED")
+  createdAt    DateTime @default(now())
+}
+
+// -------------------------------------------------------------
+// 14. IN-APP & REAL-TIME NOTIFICATIONS
+// -------------------------------------------------------------
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String   @default("GENERAL") // GENERAL | LIVE | PLACEMENT | VENTURE | KARMA | COURSE
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
